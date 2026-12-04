@@ -1,0 +1,6 @@
+{
+  "name": "SecretKey Console",
+  "description": "Local-first secret and API key manager with expiry prioritization and JSON file sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecretKey Console — Local Secret &amp; Expiry Manager</title>
+  <meta name="description" content="Local-first secret and API key manager with expiry prioritization and JSON file sync." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    try {
+      if (sessionStorage.getItem('secretkey_console_started_v1') === '1') {
+        document.documentElement.classList.add('session-started');
+      }
+    } catch {}
+  </script>
+  <style>
+    :root {
+      --bg-canvas: #f8f9fa;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f3f4;
+      --border-default: #dadce0;
+      --border-light: #e8eaed;
+      --text-primary: #202124;
+      --text-secondary: #3c4043;
+      --text-muted: #5f6368;
+      --text-faint: #80868b;
+      --accent-blue: #1a73e8;
+      --accent-blue-hover: #1765cc;
+      --accent-blue-soft: #e8f0fe;
+      --accent-blue-text: #1967d2;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --danger-border: #fecaca;
+      --warn: #b45309;
+      --warn-bar: #d97706;
+      --success: #15803d;
+      --success-bar: #16a34a;
+      --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    h1, h2, h3, h4 { font-family: var(--font-display); margin: 0; }
+    p { margin: 0; }
+    button, input, select { font-family: inherit; }
+    .font-mono { font-family: var(--font-mono); }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* Welcome Screen */
+    .welcome-screen {
+      min-height: 100vh;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      gap: 20px;
+    }
+    .welcome-title {
+      font-size: 30px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+    .welcome-start-btn {
+      padding: 10px 28px;
+      font-size: 14px;
+    }
+    html.session-started .welcome-screen { display: none !important; }
+    html.session-started #appShell { display: flex !important; }
+
+    /* App Shell */
+    .app-shell {
+      min-height: 100vh;
+      display: flex;
+      background: var(--bg-canvas);
+    }
+
+    /* Sidebar */
+    .sidebar-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.3);
+      z-index: 30;
+    }
+    .sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-default);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 40;
+      transform: translateX(-100%);
+      transition: transform 0.18s ease;
+    }
+    .sidebar.open { transform: translateX(0); }
+    @media (min-width: 1024px) {
+      .sidebar {
+        position: static;
+        transform: translateX(0);
+      }
+      .mobile-only { display: none !important; }
+    }
+
+    .sidebar-brand {
+      height: 56px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--accent-blue);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .sidebar-file {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-light);
+    }
+    .sidebar-file-kicker {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .sidebar-file-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+    .sidebar-file-name {
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sidebar-file-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 0 999px 999px 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-btn:hover { background: var(--bg-subtle); }
+    .nav-btn.active {
+      background: var(--accent-blue-soft);
+      color: var(--accent-blue-text);
+    }
+    .nav-btn-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .nav-btn svg { color: var(--text-muted); flex-shrink: 0; }
+    .nav-btn.active svg { color: var(--accent-blue-text); }
+    .nav-count { font-size: 12px; color: var(--text-muted); }
+    .nav-btn.active .nav-count { color: var(--accent-blue-text); font-weight: 600; }
+
+    .sidebar-footer {
+      padding: 12px;
+      border-top: 1px solid var(--border-light);
+    }
+    .sidebar-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Main Column */
+    .main-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      height: 56px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-default);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    @media (max-width: 639px) {
+      .topbar { padding: 0 16px; }
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      min-width: 0;
+    }
+    .breadcrumb-muted { color: var(--text-muted); white-space: nowrap; }
+    .breadcrumb-sep { color: var(--border-default); }
+    .breadcrumb-file {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-muted);
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .breadcrumb-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 639px) {
+      .hide-xs { display: none; }
+    }
+    @media (max-width: 767px) {
+      .hide-sm { display: none; }
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .btn-primary {
+      background: var(--accent-blue);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-blue-hover); }
+    .btn-secondary {
+      background: var(--bg-surface);
+      border-color: var(--border-default);
+      color: var(--text-secondary);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--bg-canvas); }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+    .btn-danger-outline {
+      background: var(--bg-surface);
+      border-color: var(--danger-border);
+      color: var(--danger);
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+    .btn-danger-outline:hover { background: var(--danger-bg); }
+    .btn-icon {
+      padding: 6px;
+      border-radius: 4px;
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-icon:hover { background: var(--border-light); color: var(--text-primary); }
+
+    /* Container */
+    .content-wrap {
+      flex: 1;
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    @media (max-width: 639px) {
+      .content-wrap { padding: 16px; }
+    }
+
+    /* Toast */
+    .toast-wrap {
+      width: 100%;
+      max-width: 1240px;
+      margin: 16px auto 0;
+      padding: 0 24px;
+    }
+    @media (max-width: 639px) {
+      .toast-wrap { padding: 0 16px; }
+    }
+    .toast {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 6px;
+      border: 1px solid;
+      font-size: 13px;
+    }
+    .toast.success { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+    .toast.error { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+    .toast-left { display: flex; align-items: center; gap: 8px; }
+
+    /* Surface Card */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+    }
+    .card-pad { padding: 20px; }
+    .card-pad-lg { padding: 28px; }
+    .drop-active {
+      border-color: var(--accent-blue) !important;
+      background: rgba(232, 240, 254, 0.28) !important;
+    }
+
+    /* Empty / First-visit panel */
+    .empty-title {
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+      max-width: 40rem;
+    }
+    .empty-sub {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      line-height: 1.6;
+      max-width: 42rem;
+    }
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 26px;
+      max-width: 42rem;
+    }
+    @media (min-width: 640px) {
+      .choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .choice-card {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      padding: 20px;
+      border-radius: 8px;
+      border: 1px solid var(--border-default);
+      background: var(--bg-canvas);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .choice-card:hover {
+      border-color: var(--accent-blue);
+      background: rgba(232, 240, 254, 0.4);
+    }
+    .choice-card.primary {
+      border-color: var(--accent-blue);
+      background: rgba(232, 240, 254, 0.3);
+    }
+    .choice-card.primary:hover {
+      background: rgba(232, 240, 254, 0.6);
+    }
+    .choice-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 6px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      color: var(--accent-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+    .choice-card.primary .choice-icon {
+      background: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #fff;
+    }
+    .choice-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+    .choice-desc { font-size: 13px; color: var(--text-muted); margin-top: 4px; line-height: 1.4; }
+    .empty-footer {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .link-btn {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--accent-blue);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (min-width: 640px) {
+      .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    }
+    .bucket-kpi {
+      text-align: left;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .bucket-kpi:hover { border-color: #bdc1c6; }
+    .bucket-kpi.active-red { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+    .bucket-kpi.active-orange { border-color: #ea580c; box-shadow: 0 0 0 1px #ea580c; }
+    .bucket-kpi.active-amber { border-color: var(--warn-bar); box-shadow: 0 0 0 1px var(--warn-bar); }
+    .bucket-kpi.active-gold { border-color: #ca8a04; box-shadow: 0 0 0 1px #ca8a04; }
+    .bucket-kpi.active-blue { border-color: var(--accent-blue); box-shadow: 0 0 0 1px var(--accent-blue); }
+    .bucket-kpi.active-green { border-color: var(--success-bar); box-shadow: 0 0 0 1px var(--success-bar); }
+    .bucket-kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bucket-kpi-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bucket-kpi-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bucket-kpi-val {
+      font-size: 20px;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+
+    /* Filter Toolbar */
+    .toolbar {
+      padding: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .toolbar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 240px;
+    }
+    .search-box {
+      position: relative;
+      flex: 1;
+      min-width: 200px;
+      max-width: 320px;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .input, .select {
+      border: 1px solid var(--border-default);
+      border-radius: 6px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      padding: 6px 10px;
+      outline: none;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 1px var(--accent-blue);
+    }
+    .search-input {
+      width: 100%;
+      padding-left: 32px;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      padding: 2px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    }
+    .toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Data Table */
+    .table-card { overflow: hidden; }
+    .table-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    thead tr {
+      border-bottom: 1px solid var(--border-default);
+      background: var(--bg-canvas);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    th { padding: 10px 16px; white-space: nowrap; }
+    th.right, td.right { text-align: right; }
+    .th-sort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      background: none;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .th-sort-btn:hover { color: var(--text-primary); }
+    tbody tr { border-bottom: 1px solid var(--border-light); font-size: 13px; }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr.row-expired { background: rgba(254, 242, 242, 0.45); }
+    tbody tr.row-expired:hover { background: rgba(254, 242, 242, 0.75); }
+    tbody tr.row-critical { background: rgba(255, 247, 237, 0.4); }
+    tbody tr.row-critical:hover { background: rgba(255, 247, 237, 0.75); }
+    tbody tr.row-normal:hover { background: var(--bg-canvas); }
+    td { padding: 10px 16px; vertical-align: middle; }
+
+    .status-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .text-danger { color: var(--danger); }
+    .text-warn { color: var(--warn); }
+    .text-success { color: var(--success); }
+    .text-muted { color: var(--text-muted); }
+
+    .key-name {
+      font-weight: 500;
+      color: var(--text-primary);
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .key-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .secret-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .secret-code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      padding: 4px 8px;
+      border-radius: 4px;
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: all;
+    }
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+    }
+    .extend-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--accent-blue);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .extend-btn:hover { background: var(--accent-blue-soft); }
+
+    .table-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 16px;
+      background: var(--bg-canvas);
+      border-top: 1px solid var(--border-default);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .pagination {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .page-btn {
+      padding: 4px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--border-default);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .page-btn:disabled { opacity: 0.4; cursor: default; }
+    .page-btn:hover:not(:disabled) { background: var(--bg-subtle); }
+
+    .snapshot-pre {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      overflow-x: auto;
+      max-height: 540px;
+      margin: 0;
+    }
+
+    /* Guide View (Section-by-section, no container cards) */
+    .guide-wrap {
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding-bottom: 32px;
+    }
+    .guide-warning {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid #fde293;
+      border-left: 4px solid #f9ab00;
+      background: #fef7e0;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #7c4a03;
+    }
+    .guide-warning strong {
+      color: #5f3702;
+    }
+    .guide-sec + .guide-sec {
+      border-top: 1px solid var(--border-light);
+      padding-top: 22px;
+    }
+    .guide-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+    .guide-points {
+      margin: 0;
+      padding: 0 0 0 4px;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .guide-point {
+      display: flex;
+      gap: 10px;
+    }
+    .guide-letter {
+      font-weight: 600;
+      color: var(--accent-blue);
+      flex-shrink: 0;
+    }
+    .guide-windows {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      gap: 6px 24px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+    @media (min-width: 640px) {
+      .guide-windows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: 8px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+      overflow: hidden;
+    }
+    .modal.modal-sm { max-width: 390px; padding: 20px; }
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-title { font-size: 16px; font-weight: 600; color: var(--text-primary); }
+    .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
+    .modal-footer {
+      padding-top: 12px;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .field-label {
+      display: block;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+    .field-row {
+      display: grid;
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (min-width: 640px) {
+      .field-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .input-full { width: 100%; padding: 8px 12px; }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .preset-btn {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 0;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .preset-btn:hover { background: var(--border-light); }
+    .error-banner {
+      padding: 8px 12px;
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .info-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <input id="fileInputFallback" type="file" accept=".json,application/json" class="hidden" />
+
+  <main id="welcomeScreen" class="welcome-screen">
+    <h1 class="welcome-title">SecretKey Manager</h1>
+    <button id="startDashboardBtn" type="button" class="btn btn-primary welcome-start-btn">Start</button>
+  </main>
+
+  <div id="appShell" class="app-shell hidden">
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Left Sidebar (GSC Navigation Rail) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <button id="brandBtn" type="button" class="brand-btn">
+          <span class="brand-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+          </span>
+          <span class="brand-title">SecretKey Console</span>
+        </button>
+
+        <button id="closeSidebarBtn" type="button" class="btn-icon mobile-only" aria-label="Close navigation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-file">
+        <div class="sidebar-file-kicker">Active local file</div>
+        <div class="sidebar-file-row">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"/><path d="M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1"/></svg>
+          <span id="sidebarFileName" class="sidebar-file-name">mysecret.json</span>
+        </div>
+        <div id="sidebarFileMeta" class="sidebar-file-meta tabular-nums">0 keys · localStorage synced</div>
+        <label style="margin-top:8px;display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-secondary);cursor:pointer;user-select:none;">
+          <input id="autoSaveToggle" type="checkbox" checked />
+          <span>Auto-save every key to .json</span>
+        </label>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Primary">
+        <button type="button" class="nav-btn active" data-nav="overview">
+          <span class="nav-btn-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+            <span>Overview</span>
+          </span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="expiring">
+          <span class="nav-btn-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Expiring Soon</span>
+          </span>
+          <span id="navExpiringCount" class="nav-count tabular-nums">0</span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="all">
+          <span class="nav-btn-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>
+            <span>All Secrets</span>
+          </span>
+          <span id="navAllCount" class="nav-count tabular-nums">0</span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="storage">
+          <span class="nav-btn-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>
+            <span>File &amp; Storage</span>
+          </span>
+        </button>
+        <button type="button" class="nav-btn" data-nav="guide">
+          <span class="nav-btn-left">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+            <span>Guide</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="sidebarSaveBtn" type="button" class="btn btn-secondary" style="width:100%" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span id="sidebarSaveLabel">Save mysecret.json</span>
+        </button>
+        <p class="sidebar-hint">Default path: Documents/mysecret.json</p>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" type="button" class="btn-icon mobile-only" aria-label="Open navigation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+
+          <div class="breadcrumb">
+            <span class="breadcrumb-muted hide-xs">Local Vault</span>
+            <span class="breadcrumb-sep hide-xs">/</span>
+            <span id="topFileName" class="breadcrumb-file hide-sm">mysecret.json</span>
+            <span class="breadcrumb-sep hide-sm">/</span>
+            <h1 id="sectionTitle" class="breadcrumb-title">Overview</h1>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="topLoadBtn" type="button" class="btn btn-secondary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+            <span>Load File</span>
+          </button>
+          <button id="topAddBtn" type="button" class="btn btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>Add Secret</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="toastWrap" class="toast-wrap hidden">
+        <div id="toastBox" class="toast success" role="status">
+          <div class="toast-left">
+            <span id="toastText"></span>
+          </div>
+          <button id="toastClose" type="button" class="btn-icon" aria-label="Dismiss message">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <main id="mainContent" class="content-wrap"></main>
+    </div>
+  </div>
+
+  <!-- Add / Edit Secret Modal -->
+  <div id="secretModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="secretModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="secretModalTitle" class="modal-title">Add Secret Key</h2>
+        <button id="closeSecretModal" type="button" class="btn-icon" aria-label="Close modal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form id="secretForm" class="modal-body">
+        <div id="secretFormError" class="error-banner hidden"></div>
+
+        <div>
+          <label for="secretNameInput" class="field-label">Key name</label>
+          <input id="secretNameInput" type="text" class="input input-full font-mono" placeholder="e.g. STRIPE_LIVE_SECRET" required />
+        </div>
+
+        <div>
+          <label for="secretValueInput" class="field-label">Secret value <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+          <div style="position:relative;display:flex;align-items:center;">
+            <input id="secretValueInput" type="password" class="input input-full font-mono" style="padding-right:36px;" placeholder="Optional — leave blank if stored elsewhere" />
+            <button id="toggleSecretModalVis" type="button" class="btn-icon" style="position:absolute;right:6px;" aria-label="Toggle visibility">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div>
+            <label for="secretServiceInput" class="field-label">Service / Provider</label>
+            <input id="secretServiceInput" type="text" class="input input-full" placeholder="e.g. Stripe, AWS, GitHub" />
+          </div>
+          <div>
+            <label for="secretEnvInput" class="field-label">Environment</label>
+            <select id="secretEnvInput" class="select input-full">
+              <option value="Production">Production</option>
+              <option value="Staging">Staging</option>
+              <option value="Development">Development</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div>
+            <label for="secretStartInput" class="field-label">Start date</label>
+            <input id="secretStartInput" type="date" class="input input-full font-mono" />
+          </div>
+          <div>
+            <label for="secretExpiryInput" class="field-label">Expiration date</label>
+            <input id="secretExpiryInput" type="date" class="input input-full font-mono" required />
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">Quick expiration from start date:</div>
+          <div class="preset-row" style="margin-top:0;">
+            <button type="button" class="preset-btn" data-days="7">+7 days</button>
+            <button type="button" class="preset-btn" data-days="30">+30 days</button>
+            <button type="button" class="preset-btn" data-days="90">+90 days</button>
+            <button type="button" class="preset-btn" data-days="365">+1 year</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="secretNotesInput" class="field-label">Notes (optional)</label>
+          <input id="secretNotesInput" type="text" class="input input-full" placeholder="Where key is stored or rotation owner" />
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelSecretModal" type="button" class="btn btn-secondary">Cancel</button>
+          <button id="submitSecretModal" type="submit" class="btn btn-primary">Save to local vault</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Create Secret File Modal -->
+  <div id="createFileBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="createFileTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="createFileTitle" class="modal-title">Create Secret File</h2>
+        <button id="closeCreateFileModal" type="button" class="btn-icon" aria-label="Close modal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form id="createFileForm" class="modal-body">
+        <div class="info-banner">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2" style="flex-shrink:0;margin-top:2px;"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+          <p>Your keys are saved immediately in browser <span class="font-mono">localStorage</span> and exported to <span class="font-mono" style="font-weight:500;">Documents/mysecret.json</span> on your machine (no server database required).</p>
+        </div>
+
+        <div id="createFileError" class="error-banner hidden"></div>
+
+        <div>
+          <label for="createFileNameInput" class="field-label">File name</label>
+          <input id="createFileNameInput" type="text" class="input input-full font-mono" value="mysecret.json" />
+        </div>
+
+        <div style="padding-top:4px;border-top:1px solid var(--border-light);">
+          <label style="display:inline-flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;">
+            <input id="includeInitKeyCheck" type="checkbox" checked />
+            <span>Add your first secret key inside this file</span>
+          </label>
+        </div>
+
+        <div id="initKeyGroup" style="background:var(--bg-canvas);border:1px solid var(--border-light);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div class="field-row">
+            <div>
+              <label for="initKeyName" class="field-label" style="font-size:12px;">Key name</label>
+              <input id="initKeyName" type="text" class="input input-full font-mono" placeholder="e.g. OPENAI_API_KEY" />
+            </div>
+            <div>
+              <label for="initKeyService" class="field-label" style="font-size:12px;">Service</label>
+              <input id="initKeyService" type="text" class="input input-full" placeholder="e.g. OpenAI" />
+            </div>
+          </div>
+          <div class="field-row">
+            <div>
+              <label for="initKeyValue" class="field-label" style="font-size:12px;">Secret value <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+              <input id="initKeyValue" type="password" class="input input-full font-mono" placeholder="Optional" />
+            </div>
+            <div>
+              <label for="initKeyEnv" class="field-label" style="font-size:12px;">Environment</label>
+              <select id="initKeyEnv" class="select input-full">
+                <option value="Production">Production</option>
+                <option value="Staging">Staging</option>
+                <option value="Development">Development</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div>
+              <label for="initKeyStart" class="field-label" style="font-size:12px;">Start date</label>
+              <input id="initKeyStart" type="date" class="input input-full font-mono" />
+            </div>
+            <div>
+              <label for="initKeyExpiry" class="field-label" style="font-size:12px;">Expiration date</label>
+              <input id="initKeyExpiry" type="date" class="input input-full font-mono" />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelCreateFileModal" type="button" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create &amp; Save File</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Modal (Delete Key / Clear Storage) -->
+  <div id="confirmBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <h3 id="confirmTitle" class="modal-title" style="font-size:15px;"></h3>
+      <p id="confirmBody" style="font-size:13px;color:var(--text-muted);margin-top:8px;line-height:1.5;"></p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px;">
+        <button id="confirmCancelBtn" type="button" class="btn btn-secondary">Cancel</button>
+        <button id="confirmOkBtn" type="button" class="btn btn-danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'secretkey_console_vault_v1';
+      const DEFAULT_FILE_NAME = 'mysecret.json';
+      const DEFAULT_PATH_HINT = 'Documents/mysecret.json';
+
+      const state = {
+        vault: null,
+        activeNav: 'overview',
+        searchQuery: '',
+        statusFilter: 'all',
+        envFilter: 'All',
+        bucketFilter: 'all',
+        sortBy: 'expiry-asc',
+        pageSize: 50,
+        currentPage: 1,
+        revealedIds: {},
+        copiedId: null,
+        editingId: null,
+        fileHandle: null,
+        autoSaveEnabled: true,
+        toastTimer: null,
+        confirmCallback: null,
+      };
+
+      const BUCKETS = [
+        { key: 'expired', label: 'Expired', sub: 'Overdue', text: '#dc2626', activeCls: 'active-red' },
+        { key: 'week', label: '0–7 days', sub: 'Critical', text: '#c2410c', activeCls: 'active-orange' },
+        { key: 'twoWeeks', label: '8–14 days', sub: 'Urgent', text: '#b45309', activeCls: 'active-amber' },
+        { key: 'month', label: '15–30 days', sub: 'Expiring soon', text: '#a16207', activeCls: 'active-gold' },
+        { key: 'quarter', label: '31–90 days', sub: 'Upcoming', text: '#1a73e8', activeCls: 'active-blue' },
+        { key: 'later', label: '90 days+', sub: 'Healthy', text: '#15803d', activeCls: 'active-green' },
+      ];
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function createId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return 'sec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function formatDateInput(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function addDaysToToday(days) {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        return formatDateInput(d);
+      }
+
+      function addDaysToDate(baseDateStr, days) {
+        const base =
+          baseDateStr && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)
+            ? new Date(baseDateStr + 'T00:00:00')
+            : new Date();
+        const safe = Number.isNaN(base.getTime()) ? new Date() : base;
+        safe.setDate(safe.getDate() + days);
+        return formatDateInput(safe);
+      }
+
+      function normalizeDate(raw) {
+        if (raw === null || raw === undefined || raw === '') return null;
+        const s = String(raw).trim();
+        if (!s || s.toLowerCase() === 'never' || s.toLowerCase() === 'none') return null;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+          const p = new Date(s + 'T00:00:00');
+          return Number.isNaN(p.getTime()) ? null : s;
+        }
+        const p = new Date(s);
+        return Number.isNaN(p.getTime()) ? null : formatDateInput(p);
+      }
+
+      function normalizeEnv(raw) {
+        const v = String(raw || '').trim().toLowerCase();
+        if (v.startsWith('prod')) return 'Production';
+        if (v.startsWith('stag')) return 'Staging';
+        if (v.startsWith('dev') || v.startsWith('local')) return 'Development';
+        return 'Other';
+      }
+
+      function getExpiryInfo(expiresAt) {
+        if (!expiresAt) {
+          return { urgency: 'healthy', bucket: 'later', daysRemaining: null, label: 'No expiry', formattedDate: 'Never' };
+        }
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const parts = expiresAt.split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) {
+          return { urgency: 'healthy', bucket: 'later', daysRemaining: null, label: 'No expiry', formattedDate: 'Never' };
+        }
+        const target = new Date(parts[0], parts[1] - 1, parts[2]);
+        const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+
+        let urgency, bucket, label;
+        if (diffDays < 0) {
+          urgency = 'expired';
+          bucket = 'expired';
+          const overdue = Math.abs(diffDays);
+          label = overdue === 1 ? 'Expired 1d ago' : `Expired ${overdue}d ago`;
+        } else if (diffDays === 0) {
+          urgency = 'critical';
+          bucket = 'week';
+          label = 'Expires today';
+        } else if (diffDays <= 7) {
+          urgency = 'critical';
+          bucket = 'week';
+          label = diffDays === 1 ? '1d left' : `${diffDays}d left`;
+        } else if (diffDays <= 14) {
+          urgency = 'soon';
+          bucket = 'twoWeeks';
+          label = `${diffDays}d left`;
+        } else if (diffDays <= 30) {
+          urgency = 'soon';
+          bucket = 'month';
+          label = `${diffDays}d left`;
+        } else if (diffDays <= 90) {
+          urgency = 'healthy';
+          bucket = 'quarter';
+          label = `${diffDays}d left`;
+        } else {
+          urgency = 'healthy';
+          bucket = 'later';
+          label = `${diffDays}d left`;
+        }
+        return { urgency, bucket, daysRemaining: diffDays, label, formattedDate: expiresAt };
+      }
+
+      function sortSecrets(list, sortBy = 'expiry-asc') {
+        const copy = list.slice();
+        copy.sort((a, b) => {
+          if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
+          if (sortBy === 'updated-desc') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+
+          const dA = getExpiryInfo(a.expiresAt).daysRemaining;
+          const dB = getExpiryInfo(b.expiresAt).daysRemaining;
+          if (sortBy === 'expiry-asc') {
+            if (dA === null && dB === null) return a.name.localeCompare(b.name);
+            if (dA === null) return 1;
+            if (dB === null) return -1;
+            if (dA !== dB) return dA - dB;
+            return a.name.localeCompare(b.name);
+          }
+          if (dA === null && dB === null) return a.name.localeCompare(b.name);
+          if (dA === null) return -1;
+          if (dB === null) return 1;
+          if (dA !== dB) return dB - dA;
+          return a.name.localeCompare(b.name);
+        });
+        return copy;
+      }
+
+      function maskValue(val) {
+        if (!val) return '••••••••';
+        if (val.length <= 6) return '•'.repeat(Math.max(val.length, 6));
+        return '••••••••••••' + val.slice(-4);
+      }
+
+      function normalizeEntry(raw, fallbackName) {
+        const now = new Date().toISOString();
+        return {
+          id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : createId(),
+          name: String(raw.name ?? raw.key ?? raw.keyName ?? raw.title ?? fallbackName ?? 'Untitled Key').trim() || 'Untitled Key',
+          value: String(raw.value ?? raw.secret ?? raw.token ?? raw.apiKey ?? '').trim(),
+          service: String(raw.service ?? raw.provider ?? raw.platform ?? raw.category ?? 'General').trim() || 'General',
+          environment: normalizeEnv(raw.environment ?? raw.env ?? 'Production'),
+          startDate: normalizeDate(raw.startDate ?? raw.start ?? raw.issuedAt ?? raw.validFrom ?? null),
+          expiresAt: normalizeDate(raw.expiresAt ?? raw.expiry ?? raw.expiration ?? raw.expires ?? raw.expiryDate ?? null),
+          notes: String(raw.notes ?? raw.description ?? '').trim(),
+          createdAt: typeof raw.createdAt === 'string' && raw.createdAt ? raw.createdAt : now,
+          updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : now,
+        };
+      }
+
+      function parseSecretsJson(rawText, fileName = DEFAULT_FILE_NAME) {
+        let parsed;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch {
+          throw new Error('Invalid JSON syntax. Please verify the selected file is valid JSON.');
+        }
+
+        let items = [];
+        if (Array.isArray(parsed)) {
+          items = parsed.filter((x) => x && typeof x === 'object').map((x, i) => normalizeEntry(x, `KEY_${i + 1}`));
+        } else if (parsed && typeof parsed === 'object') {
+          const arr = parsed.secrets ?? parsed.keys ?? parsed.items ?? parsed.data;
+          if (Array.isArray(arr)) {
+            items = arr.filter((x) => x && typeof x === 'object').map((x, i) => normalizeEntry(x, `KEY_${i + 1}`));
+          } else {
+            const reserved = new Set(['version', 'fileName', 'defaultPathHint', 'updatedAt']);
+            items = Object.entries(parsed)
+              .filter(([k]) => !reserved.has(k))
+              .map(([k, v]) => {
+                if (typeof v === 'string' || typeof v === 'number') return normalizeEntry({ name: k, value: String(v) }, k);
+                if (v && typeof v === 'object') return normalizeEntry(v, k);
+                return normalizeEntry({ name: k, value: '' }, k);
+              });
+          }
+        } else {
+          throw new Error('Unsupported JSON root type. Expected an object or array.');
+        }
+
+        const resolvedName =
+          parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof parsed.fileName === 'string'
+            ? parsed.fileName
+            : fileName;
+
+        return {
+          vault: {
+            version: 1,
+            fileName: resolvedName || DEFAULT_FILE_NAME,
+            defaultPathHint: DEFAULT_PATH_HINT,
+            updatedAt: new Date().toISOString(),
+            secrets: sortSecrets(items, 'expiry-asc'),
+          },
+          importedCount: items.length,
+        };
+      }
+
+      function loadStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.secrets)) return null;
+          return {
+            version: parsed.version || 1,
+            fileName: parsed.fileName || DEFAULT_FILE_NAME,
+            defaultPathHint: parsed.defaultPathHint || DEFAULT_PATH_HINT,
+            updatedAt: parsed.updatedAt || new Date().toISOString(),
+            secrets: sortSecrets(parsed.secrets, 'expiry-asc'),
+          };
+        } catch {
+          return null;
+        }
+      }
+
+      function persistVault(nextVault) {
+        const sorted = {
+          ...nextVault,
+          updatedAt: new Date().toISOString(),
+          secrets: sortSecrets(nextVault.secrets, 'expiry-asc'),
+        };
+        state.vault = sorted;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
+        render();
+        return sorted;
+      }
+
+      const HANDLE_DB_NAME = 'secretkey_console_handles';
+      const HANDLE_STORE = 'handles';
+      const HANDLE_KEY = 'active_vault_file';
+
+      function openHandleDb() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) { reject(new Error('No IndexedDB')); return; }
+          const req = window.indexedDB.open(HANDLE_DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains(HANDLE_STORE)) {
+              req.result.createObjectStore(HANDLE_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function saveHandleToIdb(handle) {
+        try {
+          const db = await openHandleDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(HANDLE_STORE, 'readwrite');
+            tx.objectStore(HANDLE_STORE).put(handle, HANDLE_KEY);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          db.close();
+        } catch {}
+      }
+
+      async function loadHandleFromIdb() {
+        try {
+          const db = await openHandleDb();
+          const h = await new Promise((resolve, reject) => {
+            const tx = db.transaction(HANDLE_STORE, 'readonly');
+            const req = tx.objectStore(HANDLE_STORE).get(HANDLE_KEY);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+          db.close();
+          return h;
+        } catch {
+          return null;
+        }
+      }
+
+      async function clearHandleFromIdb() {
+        try {
+          const db = await openHandleDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(HANDLE_STORE, 'readwrite');
+            tx.objectStore(HANDLE_STORE).delete(HANDLE_KEY);
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+          });
+          db.close();
+        } catch {}
+      }
+
+      async function ensureWritePermission(handle) {
+        try {
+          if (handle.queryPermission) {
+            const st = await handle.queryPermission({ mode: 'readwrite' });
+            if (st === 'granted') return 'granted';
+            if (st === 'prompt' && handle.requestPermission) {
+              return await handle.requestPermission({ mode: 'readwrite' });
+            }
+            return st;
+          }
+          return 'granted';
+        } catch {
+          return 'denied';
+        }
+      }
+
+      function showToast(type, message) {
+        const wrap = document.getElementById('toastWrap');
+        const box = document.getElementById('toastBox');
+        const text = document.getElementById('toastText');
+        box.className = 'toast ' + type;
+        text.textContent = message;
+        wrap.classList.remove('hidden');
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => wrap.classList.add('hidden'), 4500);
+      }
+
+      function downloadJson(vault) {
+        const json = JSON.stringify(vault, null, 2);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = vault.fileName || DEFAULT_FILE_NAME;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      async function saveVaultToDisk(vault, allowDownloadFallback = true) {
+        const json = JSON.stringify(vault, null, 2);
+        if (state.fileHandle) {
+          try {
+            const perm = await ensureWritePermission(state.fileHandle);
+            if (perm === 'granted') {
+              const w = await state.fileHandle.createWritable();
+              await w.write(json);
+              await w.close();
+              await saveHandleToIdb(state.fileHandle);
+              return { method: 'handle', fileName: state.fileHandle.name };
+            }
+            if (perm === 'denied') {
+              if (!allowDownloadFallback) {
+                return { method: 'local-only', fileName: vault.fileName || DEFAULT_FILE_NAME };
+              }
+              downloadJson(vault);
+              return { method: 'download', fileName: vault.fileName || DEFAULT_FILE_NAME };
+            }
+          } catch {
+            // Fall through
+          }
+        }
+        if (window.showSaveFilePicker) {
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: vault.fileName || DEFAULT_FILE_NAME,
+              startIn: 'documents',
+              types: [{ description: 'JSON Secret Vault', accept: { 'application/json': ['.json'] } }],
+            });
+            const w = await handle.createWritable();
+            await w.write(json);
+            await w.close();
+            state.fileHandle = handle;
+            await saveHandleToIdb(handle);
+            render();
+            return { method: 'picker', fileName: handle.name };
+          } catch (err) {
+            if (err && err.name === 'AbortError') return { method: 'cancelled', fileName: vault.fileName };
+          }
+        }
+        if (!allowDownloadFallback) {
+          return { method: 'local-only', fileName: vault.fileName || DEFAULT_FILE_NAME };
+        }
+        downloadJson(vault);
+        return { method: 'download', fileName: vault.fileName || DEFAULT_FILE_NAME };
+      }
+
+      async function syncVaultWithDisk(nextVault, actionLabel) {
+        const sorted = persistVault(nextVault);
+        if (!state.autoSaveEnabled) {
+          showToast('success', `${actionLabel} in localStorage.`);
+          return;
+        }
+        const res = await saveVaultToDisk(sorted, true);
+        if (res.method === 'handle' || res.method === 'picker') {
+          showToast('success', `${actionLabel} and auto-saved ${sorted.secrets.length} keys to ${res.fileName}.`);
+        } else if (res.method === 'download') {
+          showToast('success', `${actionLabel} and downloaded updated ${res.fileName} (${sorted.secrets.length} keys).`);
+        } else {
+          showToast('success', `${actionLabel} in localStorage.`);
+        }
+      }
+
+      async function browseFile() {
+        if (window.showOpenFilePicker) {
+          try {
+            const [handle] = await window.showOpenFilePicker({
+              multiple: false,
+              startIn: 'documents',
+              types: [{ description: 'JSON Secret File', accept: { 'application/json': ['.json'] } }],
+            });
+            if (handle) {
+              await saveHandleToIdb(handle);
+              const file = await handle.getFile();
+              await processLoadedFile(file, handle);
+              return;
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        document.getElementById('fileInputFallback').click();
+      }
+
+      async function processLoadedFile(file, handle = null) {
+        try {
+          const text = await file.text();
+          const { vault: parsed, importedCount } = parseSecretsJson(text, file.name);
+          if (handle) {
+            state.fileHandle = handle;
+            await saveHandleToIdb(handle);
+          }
+          persistVault(parsed);
+          showToast('success', `Loaded ${importedCount} ${importedCount === 1 ? 'key' : 'keys'} from ${file.name} into localStorage.`);
+          state.bucketFilter = 'all';
+          state.statusFilter = 'all';
+          state.currentPage = 1;
+          if (state.activeNav === 'storage') {
+            state.activeNav = 'overview';
+          }
+          render();
+        } catch (err) {
+          showToast('error', err instanceof Error ? err.message : 'Failed to parse JSON file.');
+        }
+      }
+
+      function computeMetrics(secrets) {
+        let urgent = 0, soon = 0, healthy = 0;
+        const bucketCounts = { expired: 0, week: 0, twoWeeks: 0, month: 0, quarter: 0, later: 0 };
+        for (const s of secrets) {
+          const info = getExpiryInfo(s.expiresAt);
+          bucketCounts[info.bucket] += 1;
+          if (info.urgency === 'expired' || info.urgency === 'critical') urgent += 1;
+          else if (info.urgency === 'soon') soon += 1;
+          else healthy += 1;
+        }
+        return { total: secrets.length, urgent, soon, healthy, bucketCounts };
+      }
+
+      function getFilteredSecrets(secrets) {
+        const q = state.searchQuery.trim().toLowerCase();
+        const filtered = secrets.filter((s) => {
+          const info = getExpiryInfo(s.expiresAt);
+          if (state.activeNav === 'expiring') {
+            if (info.urgency !== 'expired' && info.urgency !== 'critical' && info.urgency !== 'soon') return false;
+          }
+          if (state.statusFilter === 'urgent' && info.urgency !== 'expired' && info.urgency !== 'critical') return false;
+          if (state.statusFilter === 'soon' && info.urgency !== 'soon') return false;
+          if (state.statusFilter === 'healthy' && info.urgency !== 'healthy') return false;
+          if (state.bucketFilter !== 'all' && info.bucket !== state.bucketFilter) return false;
+          if (state.envFilter !== 'All' && s.environment !== state.envFilter) return false;
+          if (q) {
+            const hay = `${s.name} ${s.service} ${s.environment} ${s.notes}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+        return sortSecrets(filtered, state.sortBy);
+      }
+
+      function openSecretModal(secret = null) {
+        state.editingId = secret ? secret.id : null;
+        document.getElementById('secretModalTitle').textContent = secret ? 'Edit Secret Key' : 'Add Secret Key';
+        document.getElementById('submitSecretModal').textContent = secret ? 'Save changes' : 'Save to local vault';
+        document.getElementById('secretFormError').classList.add('hidden');
+
+        document.getElementById('secretNameInput').value = secret ? secret.name : '';
+        const valInput = document.getElementById('secretValueInput');
+        valInput.type = 'password';
+        valInput.value = secret ? secret.value : '';
+        document.getElementById('secretServiceInput').value = secret ? secret.service : '';
+        document.getElementById('secretEnvInput').value = secret ? secret.environment : 'Production';
+        document.getElementById('secretStartInput').value = secret ? (secret.startDate || '') : formatDateInput(new Date());
+        document.getElementById('secretExpiryInput').value = secret ? (secret.expiresAt || addDaysToToday(30)) : addDaysToToday(30);
+        document.getElementById('secretNotesInput').value = secret ? secret.notes : '';
+
+        document.getElementById('secretModalBackdrop').classList.remove('hidden');
+        document.getElementById('secretNameInput').focus();
+      }
+
+      function openCreateFileModal() {
+        document.getElementById('createFileError').classList.add('hidden');
+        document.getElementById('createFileNameInput').value = DEFAULT_FILE_NAME;
+        document.getElementById('includeInitKeyCheck').checked = true;
+        document.getElementById('initKeyGroup').classList.remove('hidden');
+        document.getElementById('initKeyName').value = '';
+        document.getElementById('initKeyService').value = '';
+        document.getElementById('initKeyValue').value = '';
+        document.getElementById('initKeyEnv').value = 'Production';
+        document.getElementById('initKeyStart').value = formatDateInput(new Date());
+        document.getElementById('initKeyExpiry').value = addDaysToToday(30);
+        document.getElementById('createFileBackdrop').classList.remove('hidden');
+      }
+
+      function openConfirm(title, body, okLabel, onOk) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmBody').textContent = body;
+        document.getElementById('confirmOkBtn').textContent = okLabel;
+        state.confirmCallback = onOk;
+        document.getElementById('confirmBackdrop').classList.remove('hidden');
+      }
+
+      function renderTableHtml(filtered) {
+        if (filtered.length === 0) {
+          return `
+            <div class="card card-pad" style="text-align:center;padding:40px 20px;">
+              <p style="font-size:15px;font-weight:500;">No secret keys match your current filter</p>
+              <p style="font-size:13px;color:var(--text-muted);margin-top:4px;">Adjust the search query, status tab, or bucket filter to view your stored keys.</p>
+            </div>
+          `;
+        }
+
+        const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+        state.currentPage = Math.min(state.currentPage, totalPages);
+        const start = (state.currentPage - 1) * state.pageSize;
+        const rows = filtered.slice(start, start + state.pageSize);
+
+        const expiryArrow =
+          state.sortBy === 'expiry-asc'
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>'
+            : state.sortBy === 'expiry-desc'
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>'
+            : '';
+
+        const nameArrow =
+          state.sortBy === 'name-asc'
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>'
+            : '';
+
+        const rowsHtml = rows.map((s) => {
+          const exp = getExpiryInfo(s.expiresAt);
+          const isRev = Boolean(state.revealedIds[s.id]);
+          const isCopied = state.copiedId === s.id;
+
+          const rowCls =
+            exp.urgency === 'expired' ? 'row-expired' : exp.urgency === 'critical' ? 'row-critical' : 'row-normal';
+          const statusCls =
+            exp.urgency === 'expired' || exp.urgency === 'critical'
+              ? 'text-danger'
+              : exp.urgency === 'soon'
+              ? 'text-warn'
+              : 'text-success';
+
+          const iconSvg =
+            exp.urgency === 'expired' || exp.urgency === 'critical'
+              ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
+              : exp.urgency === 'soon'
+              ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
+              : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>';
+
+          const eyeSvg = isRev
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>'
+            : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
+
+          const copySvg = isCopied
+            ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>'
+            : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+
+          return `
+            <tr class="${rowCls}">
+              <td>
+                <div class="status-cell tabular-nums ${statusCls}">
+                  ${iconSvg}
+                  <span>${escapeHtml(exp.label)}</span>
+                </div>
+              </td>
+              <td>
+                <div class="key-name">${escapeHtml(s.name)}</div>
+                <div class="key-meta">
+                  <span>${escapeHtml(s.service)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>${escapeHtml(s.environment)}</span>
+                  ${s.notes ? `<span aria-hidden="true">·</span><span>${escapeHtml(s.notes)}</span>` : ''}
+                </div>
+              </td>
+              <td>
+                ${s.value ? `
+                  <div class="secret-cell">
+                    <code class="secret-code">${escapeHtml(isRev ? s.value : maskValue(s.value))}</code>
+                    <button type="button" class="btn-icon" data-action="reveal" data-id="${escapeHtml(s.id)}" title="${isRev ? 'Hide secret' : 'Reveal secret'}">${eyeSvg}</button>
+                    <button type="button" class="btn-icon" data-action="copy" data-id="${escapeHtml(s.id)}" title="Copy secret value">${copySvg}</button>
+                  </div>
+                ` : '<span style="font-size:12px;color:var(--text-faint);font-style:italic;">Not stored locally</span>'}
+              </td>
+              <td class="right font-mono tabular-nums" style="font-size:12px;color:var(--text-muted);white-space:nowrap;">${escapeHtml(s.startDate || '—')}</td>
+              <td class="right font-mono tabular-nums" style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">${escapeHtml(exp.formattedDate)}</td>
+              <td class="right" style="white-space:nowrap;">
+                <div class="row-actions">
+                  <button type="button" class="extend-btn" data-action="extend" data-id="${escapeHtml(s.id)}" title="Extend expiry by 30 days">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                    <span>+30d</span>
+                  </button>
+                  <button type="button" class="btn-icon" data-action="edit" data-id="${escapeHtml(s.id)}" title="Edit secret">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+                  </button>
+                  <button type="button" class="btn-icon" data-action="delete" data-id="${escapeHtml(s.id)}" title="Delete secret">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        return `
+          <div class="card table-card">
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:180px;">
+                      <button type="button" id="thExpirySort" class="th-sort-btn">
+                        <span>Expiry priority</span>
+                        ${expiryArrow}
+                      </button>
+                    </th>
+                    <th style="min-width:210px;">
+                      <button type="button" id="thNameSort" class="th-sort-btn">
+                        <span>Key name &amp; service</span>
+                        ${nameArrow}
+                      </button>
+                    </th>
+                    <th style="min-width:210px;">Secret value</th>
+                    <th class="right" style="width:115px;">Start date</th>
+                    <th class="right" style="width:115px;">Expires on</th>
+                    <th class="right" style="width:150px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+            <div class="table-footer">
+              <div class="tabular-nums">
+                Showing ${start + 1}–${Math.min(start + state.pageSize, filtered.length)} of ${filtered.length} ${filtered.length === 1 ? 'key' : 'keys'}
+              </div>
+              <div class="pagination">
+                <label style="display:inline-flex;align-items:center;gap:6px;">
+                  <span>Rows per page:</span>
+                  <select id="pageSizeSelect" class="select" style="padding:3px 8px;font-size:12px;">
+                    ${[15, 30, 50, 100].map((n) => `<option value="${n}" ${state.pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+                  </select>
+                </label>
+                ${totalPages > 1 ? `
+                  <div style="display:inline-flex;align-items:center;gap:6px;" class="tabular-nums">
+                    <button id="prevPageBtn" type="button" class="page-btn" ${state.currentPage <= 1 ? 'disabled' : ''}>Prev</button>
+                    <span>Page ${state.currentPage} of ${totalPages}</span>
+                    <button id="nextPageBtn" type="button" class="page-btn" ${state.currentPage >= totalPages ? 'disabled' : ''}>Next</button>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function render() {
+        const secrets = state.vault ? state.vault.secrets : [];
+        const metrics = computeMetrics(secrets);
+        const fileName = state.vault ? state.vault.fileName : DEFAULT_FILE_NAME;
+
+        // Sync sidebar & header metadata
+        document.getElementById('sidebarFileName').textContent = fileName;
+        document.getElementById('topFileName').textContent = fileName;
+        document.getElementById('sidebarFileMeta').textContent = `${metrics.total} ${metrics.total === 1 ? 'key' : 'keys'} · ${state.fileHandle ? 'Auto-save linked' : 'localStorage synced'}`;
+        document.getElementById('autoSaveToggle').checked = state.autoSaveEnabled;
+        document.getElementById('navExpiringCount').textContent = String(metrics.urgent + metrics.soon);
+        document.getElementById('navAllCount').textContent = String(metrics.total);
+
+        const saveBtn = document.getElementById('sidebarSaveBtn');
+        saveBtn.disabled = !state.vault || secrets.length === 0;
+        document.getElementById('sidebarSaveLabel').textContent = `Save ${fileName}`;
+
+        const titles = { overview: 'Overview', expiring: 'Expiring Soon', all: 'All Secrets', storage: 'File & Storage', guide: 'Guide' };
+        document.getElementById('sectionTitle').textContent = titles[state.activeNav];
+
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.nav === state.activeNav);
+        });
+
+        const main = document.getElementById('mainContent');
+
+        if (state.activeNav === 'storage') {
+          const maskedSnapshot = state.vault
+            ? JSON.stringify({
+                ...state.vault,
+                secrets: state.vault.secrets.map((s) => ({
+                  ...s,
+                  value: s.value ? '••••••••' + s.value.slice(-4) : '',
+                })),
+              }, null, 2)
+            : '// localStorage is currently empty. Load or create mysecret.json to preview.';
+
+          main.innerHTML = `
+            <div class="card card-pad">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;">
+                <div>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+                    <div style="display:inline-flex;align-items:center;gap:8px;">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"/><path d="M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1"/></svg>
+                      <h2 style="font-size:15px;font-weight:600;"><span class="font-mono">${escapeHtml(fileName)}</span> Preview</h2>
+                    </div>
+                    <span style="color:var(--border-default);" aria-hidden="true">|</span>
+                    <span class="tabular-nums" style="font-size:13px;font-weight:500;color:var(--accent-blue);">Total keys in .json preview: ${metrics.total}</span>
+                  </div>
+                  <p style="font-size:13px;color:var(--text-muted);margin-top:4px;">Stored locally in browser <span class="font-mono">localStorage</span> · zero server transmission</p>
+                </div>
+              </div>
+              <pre class="snapshot-pre">${escapeHtml(maskedSnapshot)}</pre>
+            </div>
+          `;
+          return;
+        }
+
+        if (state.activeNav === 'guide') {
+          main.innerHTML = `
+            <div class="guide-wrap">
+              <div class="guide-warning" role="note">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#b06000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                <p style="margin:0;"><strong>Note:</strong> When you use this app, Save your <span class="font-mono" style="font-weight:500;color:#5f3702;">mysecret.json</span> file in <span class="font-mono" style="font-weight:500;color:#5f3702;">Documents/mysecret.json</span>. OneDrive will automatically sync it to the cloud, ensuring it&rsquo;s always available whenever you need it.</p>
+              </div>
+
+              <section class="guide-sec">
+                <h2 class="guide-title">1. How to Add Secret</h2>
+                <ol class="guide-points">
+                  <li class="guide-point"><span class="guide-letter">a.</span><span>Click <strong>Add Secret</strong> in the top bar (or on the start panel).</span></li>
+                  <li class="guide-point"><span class="guide-letter">b.</span><span>Enter the <strong>Key name</strong>, <strong>Service / Provider</strong>, and <strong>Environment</strong> (<span class="font-mono">Production</span>, <span class="font-mono">Staging</span>, <span class="font-mono">Development</span>, or <span class="font-mono">Other</span>).</span></li>
+                  <li class="guide-point"><span class="guide-letter">c.</span><span><strong>Secret value is optional</strong>—enter it if you want it stored locally, or leave it blank if you keep sensitive values in another vault and only want to track renewal dates here.</span></li>
+                  <li class="guide-point"><span class="guide-letter">d.</span><span>Set the <strong>Start date</strong> and <strong>Expiration date</strong> (or click a quick preset: <span class="font-mono">+7 days</span>, <span class="font-mono">+30 days</span>, <span class="font-mono">+90 days</span>, or <span class="font-mono">+1 year</span>), add optional <strong>Notes</strong>, and click <strong>Save to local vault</strong>.</span></li>
+                </ol>
+              </section>
+
+              <section class="guide-sec">
+                <h2 class="guide-title">2. How to Load Your Existing Secret File</h2>
+                <ol class="guide-points">
+                  <li class="guide-point"><span class="guide-letter">a.</span><span>Click <strong>Load File</strong> in the top bar or choose <strong>Load Existing File</strong> on the start panel.</span></li>
+                  <li class="guide-point"><span class="guide-letter">b.</span><span>Select your <span class="font-mono">.json</span> file (such as <span class="font-mono">mysecret.json</span>), or drag and drop the <span class="font-mono">.json</span> file directly onto the start panel.</span></li>
+                  <li class="guide-point"><span class="guide-letter">c.</span><span>Your stored keys load immediately into the dashboard without any login or server upload, automatically sorted by earliest expiration date.</span></li>
+                </ol>
+              </section>
+
+              <section class="guide-sec">
+                <h2 class="guide-title">3. Where Data Stores &amp; Auto-Save</h2>
+                <ol class="guide-points">
+                  <li class="guide-point"><span class="guide-letter">a.</span><span>All keys are saved locally in your browser's <span class="font-mono">localStorage</span> and in your local <span class="font-mono">.json</span> file (default location: <span class="font-mono">${DEFAULT_PATH_HINT}</span>).</span></li>
+                  <li class="guide-point"><span class="guide-letter">b.</span><span>Keep <strong>Auto-save every key to .json</strong> checked in the sidebar so every added, edited, extended, or deleted key automatically saves back to your <span class="font-mono">.json</span> file.</span></li>
+                  <li class="guide-point"><span class="guide-letter">c.</span><span>You can also click <strong>Save ${escapeHtml(fileName)}</strong> in the sidebar anytime to manually save your file, or open <strong>File &amp; Storage</strong> to preview the live <span class="font-mono">.json</span> contents.</span></li>
+                </ol>
+              </section>
+
+              <section class="guide-sec">
+                <h2 class="guide-title">4. Track Your Secrets, Expiry Priority &amp; 0 to 1 Year Days Tracking</h2>
+                <ol class="guide-points">
+                  <li class="guide-point"><span class="guide-letter">a.</span><span>Keys are sorted automatically by <strong>Expiry priority (Soonest first)</strong> so overdue and urgent keys always stay at the top of the table.</span></li>
+                  <li class="guide-point">
+                    <span class="guide-letter">b.</span>
+                    <div>
+                      <span><strong>Overview</strong> tracks every key across <strong>0 days to 1 year+</strong> using clickable filter cards:</span>
+                      <div class="guide-windows">
+                        <div><strong style="color:var(--danger);">Expired</strong> — Past expiration date (overdue)</div>
+                        <div><strong style="color:#c2410c;">0–7 days</strong> — Critical immediate rotation</div>
+                        <div><strong style="color:var(--warn);">8–14 days</strong> — Urgent two-week window</div>
+                        <div><strong style="color:#a16207;">15–30 days</strong> — Expiring within 1 month</div>
+                        <div><strong style="color:var(--accent-blue);">31–90 days</strong> — Upcoming quarterly renewal</div>
+                        <div><strong style="color:var(--success);">90 days+</strong> — Healthy (including +1 year keys)</div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="guide-point"><span class="guide-letter">c.</span><span>Click any card in <strong>Overview</strong> (or open <strong>Expiring Soon</strong> in the sidebar) to filter keys needing attention, and use the search box or environment dropdown to narrow your list.</span></li>
+                  <li class="guide-point"><span class="guide-letter">d.</span><span>Once a key is rotated, click <strong style="color:var(--accent-blue);">+30d</strong> on that row to extend its expiration date by 30 days, or click the edit icon to set a new start and expiration date.</span></li>
+                </ol>
+              </section>
+            </div>
+          `;
+          return;
+        }
+
+        if (secrets.length === 0) {
+          main.innerHTML = `
+            <div id="emptyDropZone" class="card card-pad-lg">
+              <h2 class="empty-title">Manage your local secrets with automatic expiry priority</h2>
+              <p class="empty-sub">
+                No login or server database required. Load an existing <span class="font-mono" style="color:var(--text-secondary);">mysecret.json</span> file from your computer or create a new secret file stored by default in <span class="font-mono" style="color:var(--text-secondary);">${DEFAULT_PATH_HINT}</span> and cached in browser <span class="font-mono" style="color:var(--text-secondary);">localStorage</span>.
+              </p>
+
+              <div class="choice-grid">
+                <button id="emptyLoadBtn" type="button" class="choice-card">
+                  <div class="choice-icon">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
+                  </div>
+                  <span class="choice-title">Load Existing File</span>
+                  <span class="choice-desc">Browse or drop <span class="font-mono">mysecret.json</span> to parse keys into localStorage and sort by expiry.</span>
+                </button>
+
+                <button id="emptyCreateBtn" type="button" class="choice-card primary">
+                  <div class="choice-icon">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/></svg>
+                  </div>
+                  <span class="choice-title">Create Secret File</span>
+                  <span class="choice-desc">Initialize <span class="font-mono">Documents/mysecret.json</span> on your machine and add your first key.</span>
+                </button>
+              </div>
+
+              <div class="empty-footer">
+                <span>Tip: You can also drag and drop a JSON file anywhere on this panel.</span>
+                <button id="emptyDirectAddBtn" type="button" class="link-btn">Or add a single key directly →</button>
+              </div>
+            </div>
+          `;
+          bindEmptyEvents();
+          return;
+        }
+
+        const filtered = getFilteredSecrets(secrets);
+
+        const kpiHtml = state.activeNav === 'overview' ? `
+          <section class="kpi-grid" aria-label="Secret key summary metrics">
+            <button type="button" class="bucket-kpi ${state.statusFilter === 'all' && state.bucketFilter === 'all' ? 'active-blue' : ''}" data-kpi="all" aria-pressed="${state.statusFilter === 'all' && state.bucketFilter === 'all'}">
+              <div class="bucket-kpi-top">
+                <span class="bucket-kpi-label">Total keys</span>
+                <span class="bucket-kpi-sub">All</span>
+              </div>
+              <div class="bucket-kpi-val tabular-nums" style="color:var(--text-primary);">${metrics.total}</div>
+            </button>
+            ${BUCKETS.map((b) => {
+              const count = metrics.bucketCounts[b.key];
+              const isSel = state.bucketFilter === b.key;
+              return `
+                <button type="button" class="bucket-kpi ${isSel ? b.activeCls : ''}" data-bucket="${b.key}" aria-pressed="${isSel}">
+                  <div class="bucket-kpi-top">
+                    <span class="bucket-kpi-label">${b.label}</span>
+                    <span class="bucket-kpi-sub">${b.sub}</span>
+                  </div>
+                  <div class="bucket-kpi-val tabular-nums" style="color:${count > 0 ? b.text : 'var(--text-faint)'};">${count}</div>
+                </button>
+              `;
+            }).join('')}
+          </section>
+        ` : '';
+
+        const statusTabsHtml = state.activeNav !== 'expiring' ? `
+          <div class="seg-group">
+            ${[
+              { id: 'all', label: 'All' },
+              { id: 'urgent', label: 'Critical' },
+              { id: 'soon', label: 'Soon' },
+              { id: 'healthy', label: 'Healthy' },
+            ].map((t) => `<button type="button" class="seg-btn ${state.statusFilter === t.id ? 'active' : ''}" data-status-tab="${t.id}">${t.label}</button>`).join('')}
+          </div>
+        ` : '';
+
+        main.innerHTML = `
+          ${kpiHtml}
+          <div class="card toolbar">
+            <div class="toolbar-left">
+              <div class="search-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="searchInput" type="text" class="input search-input" value="${escapeHtml(state.searchQuery)}" placeholder="Filter by key name, service, notes..." aria-label="Filter secret keys" />
+              </div>
+              ${statusTabsHtml}
+            </div>
+            <div class="toolbar-right">
+              <select id="envFilterSelect" class="select" aria-label="Filter by environment">
+                ${['All', 'Production', 'Staging', 'Development', 'Other'].map((e) => `<option value="${e}" ${state.envFilter === e ? 'selected' : ''}>${e === 'All' ? 'All environments' : e}</option>`).join('')}
+              </select>
+              <select id="sortSelect" class="select" aria-label="Sort secrets">
+                <option value="expiry-asc" ${state.sortBy === 'expiry-asc' ? 'selected' : ''}>Priority: Expiry (Soonest first)</option>
+                <option value="expiry-desc" ${state.sortBy === 'expiry-desc' ? 'selected' : ''}>Expiry (Latest first)</option>
+                <option value="name-asc" ${state.sortBy === 'name-asc' ? 'selected' : ''}>Key Name (A–Z)</option>
+                <option value="updated-desc" ${state.sortBy === 'updated-desc' ? 'selected' : ''}>Recently Updated</option>
+              </select>
+            </div>
+          </div>
+          ${renderTableHtml(filtered)}
+        `;
+
+        bindDashboardEvents();
+      }
+
+      async function handleDropEvent(e) {
+        e.preventDefault();
+        let droppedHandle = null;
+        const firstItem = e.dataTransfer.items && e.dataTransfer.items[0];
+        if (firstItem && firstItem.getAsFileSystemHandle) {
+          try { droppedHandle = await firstItem.getAsFileSystemHandle(); } catch {}
+        }
+        const file = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) await processLoadedFile(file, droppedHandle);
+      }
+
+      function bindEmptyEvents() {
+        const dz = document.getElementById('emptyDropZone');
+        dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drop-active'); });
+        dz.addEventListener('dragleave', () => dz.classList.remove('drop-active'));
+        dz.addEventListener('drop', (e) => {
+          dz.classList.remove('drop-active');
+          handleDropEvent(e);
+        });
+        document.getElementById('emptyLoadBtn').addEventListener('click', browseFile);
+        document.getElementById('emptyCreateBtn').addEventListener('click', openCreateFileModal);
+        document.getElementById('emptyDirectAddBtn').addEventListener('click', () => openSecretModal(null));
+      }
+
+      function bindDashboardEvents() {
+        document.querySelectorAll('[data-kpi]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.kpi;
+            state.statusFilter = k === 'all' ? 'all' : (state.statusFilter === k ? 'all' : k);
+            state.bucketFilter = 'all';
+            state.currentPage = 1;
+            render();
+          });
+        });
+
+        document.querySelectorAll('[data-bucket]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const b = btn.dataset.bucket;
+            state.bucketFilter = state.bucketFilter === b ? 'all' : b;
+            state.statusFilter = 'all';
+            state.currentPage = 1;
+            render();
+          });
+        });
+
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+          searchInput.addEventListener('input', (e) => {
+            state.searchQuery = e.target.value;
+            state.currentPage = 1;
+            const pos = e.target.selectionStart;
+            render();
+            const el = document.getElementById('searchInput');
+            if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+          });
+        }
+
+        document.querySelectorAll('[data-status-tab]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.statusFilter = btn.dataset.statusTab;
+            state.currentPage = 1;
+            render();
+          });
+        });
+
+        const envSel = document.getElementById('envFilterSelect');
+        if (envSel) envSel.addEventListener('change', (e) => { state.envFilter = e.target.value; state.currentPage = 1; render(); });
+
+        const sortSel = document.getElementById('sortSelect');
+        if (sortSel) sortSel.addEventListener('change', (e) => { state.sortBy = e.target.value; render(); });
+
+        const thExp = document.getElementById('thExpirySort');
+        if (thExp) thExp.addEventListener('click', () => { state.sortBy = state.sortBy === 'expiry-asc' ? 'expiry-desc' : 'expiry-asc'; render(); });
+
+        const thName = document.getElementById('thNameSort');
+        if (thName) thName.addEventListener('click', () => { state.sortBy = state.sortBy === 'name-asc' ? 'expiry-asc' : 'name-asc'; render(); });
+
+        const ps = document.getElementById('pageSizeSelect');
+        if (ps) ps.addEventListener('change', (e) => { state.pageSize = Number(e.target.value); state.currentPage = 1; render(); });
+
+        const prev = document.getElementById('prevPageBtn');
+        if (prev) prev.addEventListener('click', () => { state.currentPage = Math.max(1, state.currentPage - 1); render(); });
+
+        const next = document.getElementById('nextPageBtn');
+        if (next) next.addEventListener('click', () => { state.currentPage += 1; render(); });
+
+        document.querySelectorAll('[data-action]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const action = btn.dataset.action;
+            const id = btn.dataset.id;
+            const secret = state.vault && state.vault.secrets.find((x) => x.id === id);
+            if (!secret) return;
+
+            if (action === 'reveal') {
+              state.revealedIds[id] = !state.revealedIds[id];
+              render();
+            } else if (action === 'copy') {
+              try {
+                await navigator.clipboard.writeText(secret.value);
+                state.copiedId = id;
+                render();
+                setTimeout(() => {
+                  if (state.copiedId === id) { state.copiedId = null; render(); }
+                }, 1600);
+              } catch {}
+            } else if (action === 'edit') {
+              openSecretModal(secret);
+            } else if (action === 'extend') {
+              const base = secret.expiresAt ? new Date(secret.expiresAt + 'T00:00:00') : new Date();
+              const today = new Date();
+              const anchor = base > today ? base : today;
+              anchor.setDate(anchor.getDate() + 30);
+              const nextExp = formatDateInput(anchor);
+              await syncVaultWithDisk({
+                ...state.vault,
+                secrets: state.vault.secrets.map((x) =>
+                  x.id === id ? { ...x, expiresAt: nextExp, updatedAt: new Date().toISOString() } : x
+                ),
+              }, 'Extended expiration by 30 days');
+            } else if (action === 'delete') {
+              openConfirm(
+                'Delete secret key?',
+                `Remove "${secret.name}" from browser localStorage${state.autoSaveEnabled ? ' and update your .json file' : ''}.`,
+                'Delete key',
+                async () => {
+                  await syncVaultWithDisk({
+                    ...state.vault,
+                    secrets: state.vault.secrets.filter((x) => x.id !== id),
+                  }, `Deleted "${secret.name}"`);
+                }
+              );
+            }
+          });
+        });
+      }
+
+      // Global Event Wiring
+      document.getElementById('openSidebarBtn').addEventListener('click', () => {
+        document.getElementById('sidebar').classList.add('open');
+        document.getElementById('sidebarBackdrop').classList.remove('hidden');
+      });
+      function closeMobileSidebar() {
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('sidebarBackdrop').classList.add('hidden');
+      }
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+      document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+
+      document.getElementById('brandBtn').addEventListener('click', () => {
+        state.activeNav = 'overview';
+        closeMobileSidebar();
+        render();
+      });
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeNav = btn.dataset.nav;
+          if (state.activeNav !== 'expiring') state.statusFilter = 'all';
+          state.currentPage = 1;
+          closeMobileSidebar();
+          render();
+        });
+      });
+
+      document.getElementById('topLoadBtn').addEventListener('click', browseFile);
+      document.getElementById('topAddBtn').addEventListener('click', () => openSecretModal(null));
+      document.getElementById('toastClose').addEventListener('click', () => document.getElementById('toastWrap').classList.add('hidden'));
+
+      document.getElementById('sidebarSaveBtn').addEventListener('click', async () => {
+        if (!state.vault) return;
+        const res = await saveVaultToDisk(state.vault);
+        if (res.method !== 'cancelled') showToast('success', `Saved ${res.fileName} (${state.vault.secrets.length} keys).`);
+      });
+
+      document.getElementById('autoSaveToggle').addEventListener('change', (e) => {
+        state.autoSaveEnabled = e.target.checked;
+      });
+
+      document.getElementById('fileInputFallback').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (file) processLoadedFile(file);
+      });
+
+      // Secret Modal Events
+      document.getElementById('closeSecretModal').addEventListener('click', () => document.getElementById('secretModalBackdrop').classList.add('hidden'));
+      document.getElementById('cancelSecretModal').addEventListener('click', () => document.getElementById('secretModalBackdrop').classList.add('hidden'));
+      document.getElementById('toggleSecretModalVis').addEventListener('click', () => {
+        const input = document.getElementById('secretValueInput');
+        input.type = input.type === 'password' ? 'text' : 'password';
+      });
+      document.querySelectorAll('.preset-btn').forEach((b) => {
+        b.addEventListener('click', () => {
+          const startVal = document.getElementById('secretStartInput').value || null;
+          document.getElementById('secretExpiryInput').value = addDaysToDate(startVal, Number(b.dataset.days));
+        });
+      });
+      document.getElementById('secretForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('secretNameInput').value.trim();
+        const value = document.getElementById('secretValueInput').value.trim();
+        const startDate = document.getElementById('secretStartInput').value || null;
+        const expiresAt = document.getElementById('secretExpiryInput').value || null;
+        const errBox = document.getElementById('secretFormError');
+        if (!name) {
+          errBox.textContent = 'Key name is required.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        if (!expiresAt) {
+          errBox.textContent = 'Expiration date is required.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        const now = new Date().toISOString();
+        const existing = state.editingId && state.vault ? state.vault.secrets.find((x) => x.id === state.editingId) : null;
+
+        const entry = {
+          id: existing ? existing.id : createId(),
+          name,
+          value,
+          service: document.getElementById('secretServiceInput').value.trim() || 'General',
+          environment: document.getElementById('secretEnvInput').value,
+          startDate,
+          expiresAt,
+          notes: document.getElementById('secretNotesInput').value.trim(),
+          createdAt: existing ? existing.createdAt : now,
+          updatedAt: now,
+        };
+
+        const baseVault = state.vault || { version: 1, fileName: DEFAULT_FILE_NAME, defaultPathHint: DEFAULT_PATH_HINT, updatedAt: now, secrets: [] };
+        const nextSecrets = existing
+          ? baseVault.secrets.map((x) => (x.id === entry.id ? entry : x))
+          : [entry, ...baseVault.secrets];
+
+        document.getElementById('secretModalBackdrop').classList.add('hidden');
+        await syncVaultWithDisk(
+          { ...baseVault, secrets: nextSecrets },
+          existing ? `Updated "${entry.name}"` : `Added "${entry.name}"`
+        );
+      });
+
+      // Create File Modal Events
+      document.getElementById('closeCreateFileModal').addEventListener('click', () => document.getElementById('createFileBackdrop').classList.add('hidden'));
+      document.getElementById('cancelCreateFileModal').addEventListener('click', () => document.getElementById('createFileBackdrop').classList.add('hidden'));
+      document.getElementById('includeInitKeyCheck').addEventListener('change', (e) => {
+        document.getElementById('initKeyGroup').classList.toggle('hidden', !e.target.checked);
+      });
+      document.getElementById('createFileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById('createFileError');
+        errBox.classList.add('hidden');
+        const rawName = document.getElementById('createFileNameInput').value.trim() || DEFAULT_FILE_NAME;
+        const fileName = rawName.endsWith('.json') ? rawName : rawName + '.json';
+        const includeInit = document.getElementById('includeInitKeyCheck').checked;
+
+        let initSecret = null;
+        if (includeInit) {
+          const kn = document.getElementById('initKeyName').value.trim();
+          const kv = document.getElementById('initKeyValue').value.trim();
+          const kStart = document.getElementById('initKeyStart').value || null;
+          const kExp = document.getElementById('initKeyExpiry').value || null;
+          if (kn || kv) {
+            if (!kn) {
+              errBox.textContent = 'Please enter a key name, or uncheck adding an initial key.';
+              errBox.classList.remove('hidden');
+              return;
+            }
+            if (!kExp) {
+              errBox.textContent = 'Please choose an expiration date for the initial key.';
+              errBox.classList.remove('hidden');
+              return;
+            }
+            const now = new Date().toISOString();
+            initSecret = {
+              id: createId(),
+              name: kn,
+              value: kv,
+              service: document.getElementById('initKeyService').value.trim() || 'General',
+              environment: document.getElementById('initKeyEnv').value,
+              startDate: kStart,
+              expiresAt: kExp,
+              notes: '',
+              createdAt: now,
+              updatedAt: now,
+            };
+          }
+        }
+
+        const newVault = {
+          version: 1,
+          fileName,
+          defaultPathHint: DEFAULT_PATH_HINT,
+          updatedAt: new Date().toISOString(),
+          secrets: initSecret ? [initSecret] : [],
+        };
+        state.fileHandle = null;
+        await clearHandleFromIdb();
+        state.activeNav = 'overview';
+        persistVault(newVault);
+        document.getElementById('createFileBackdrop').classList.add('hidden');
+        const res = await saveVaultToDisk(newVault);
+        if (res.method === 'cancelled') {
+          showToast('success', 'Vault initialized in localStorage. You can export to Documents/mysecret.json anytime.');
+        } else {
+          showToast('success', `Created ${res.fileName} and linked auto-save.`);
+        }
+      });
+
+      // Confirm Modal Events
+      document.getElementById('confirmCancelBtn').addEventListener('click', () => {
+        document.getElementById('confirmBackdrop').classList.add('hidden');
+        state.confirmCallback = null;
+      });
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        document.getElementById('confirmBackdrop').classList.add('hidden');
+        if (state.confirmCallback) state.confirmCallback();
+        state.confirmCallback = null;
+      });
+
+      // Boot
+      const SESSION_STARTED_KEY = 'secretkey_console_started_v1';
+      function enterDashboard() {
+        document.documentElement.classList.add('session-started');
+        document.getElementById('welcomeScreen').classList.add('hidden');
+        document.getElementById('appShell').classList.remove('hidden');
+      }
+
+      try {
+        if (sessionStorage.getItem(SESSION_STARTED_KEY) === '1') {
+          enterDashboard();
+        }
+      } catch {}
+
+      document.getElementById('startDashboardBtn').addEventListener('click', () => {
+        try { sessionStorage.setItem(SESSION_STARTED_KEY, '1'); } catch {}
+        enterDashboard();
+      });
+
+      state.vault = loadStorage();
+      render();
+      loadHandleFromIdb().then((h) => {
+        if (h) {
+          state.fileHandle = h;
+          render();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
